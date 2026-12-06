@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>صدقة جارية - القرآن الكريم</title>
+<link href="https://fonts.googleapis.com/css2?family=Amiri+Quran&display=swap" rel="stylesheet">
+<style>
+body{margin:0;padding:16px;background:#f7f3e8;color:#1f2d25;font-family:Tahoma,Arial,sans-serif;line-height:1.9}
+main{max-width:720px;margin:auto}
+header{text-align:center;background:#1f5c45;color:#fff;border-radius:16px;padding:16px}
+select,button{width:100%;padding:12px;margin:6px 0;border-radius:10px;border:1px solid #bba;font-size:1rem;background:#fff}
+button.on{background:#1f5c45;color:#fff}
+nav{display:flex;gap:6px}
+audio{width:100%}
+.card{background:#fff;border-radius:12px;padding:12px;margin:10px 0}
+body{background-color:#12382c;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='80' height='80'%3E%3Cg fill='none' stroke='%23c9a45c' stroke-opacity='.25'%3E%3Cpath d='M20 20h40v40H20zM40 12l28 28-28 28-28-28zM0 40h12M68 40h12M40 0v12M40 68v12'/%3E%3C/g%3E%3C/svg%3E")}
+main>label{color:#fff}
+main>p{color:#eee}
+header{border:3px double #c9a45c}
+.mushaf{background:#fffaec;border:8px double #b08d3e;border-radius:6px;outline:2px solid #b08d3e;outline-offset:3px;padding:12px;margin:16px 5px;font-family:"Amiri Quran","Traditional Arabic",serif}
+.title{text-align:center;font-size:1.3rem;color:#fff;background:#1f5c45;border:3px double #e0c27a;border-radius:30px;padding:4px}
+.ornament{text-align:center;color:#b08d3e;font-size:1.3rem;letter-spacing:6px}
+.basmala{text-align:center;font-size:1.35rem}
+.text{font-size:1.25rem;line-height:2.5;text-align:justify;text-align-last:center}
+.num{color:#8a6a1f}
+.aya{font-size:1.25rem;font-family:"Amiri Quran","Traditional Arabic",serif}
+</style>
+</head>
+<body>
+<main>
+<header><h1>القرآن الكريم</h1><p id="dedication"></p></header>
+
+<label>السورة <select id="surah"></select></label>
+<label>القارئ والرواية <select id="reciter"></select></label>
+<audio id="player" controls preload="none"></audio>
+<button id="download">تنزيل السورة (MP3)</button>
+
+<nav>
+<button data-tab="text" class="on">المصحف</button>
+<button data-tab="tafsir">التفسير</button>
+<button data-tab="adhkar">الأذكار</button>
+</nav>
+<div id="content" aria-live="polite"></div>
+<p><small>المصادر: التلاوات من mp3quran.net، النص والتفسير الميسر من alquran.cloud</small></p>
+</main>
+
+<script>
+// اكتبي اسم والدتك هنا
+const MOTHER = "أمي الغالية";
+const $ = id => document.getElementById(id);
+$("dedication").textContent = "صدقة جارية عن " + MOTHER;
+let tab = "text", request = 0;
+
+async function getJSON(url){
+  const r = await fetch(url);
+  if(!r.ok) throw new Error(r.status);
+  return r.json();
+}
+function add(text, cls, parent = $("content")){
+  const d = document.createElement("div");
+  d.className = cls; d.textContent = text; parent.appendChild(d); return d;
+}
+function audioUrl(){
+  const o = $("reciter").selectedOptions[0];
+  if(!o || !o.dataset.server) return "";
+  return o.dataset.server + String($("surah").value).padStart(3,"0") + ".mp3";
+}
+function setAudio(){
+  const u = audioUrl();
+  if(u) $("player").src = u; else $("player").removeAttribute("src");
+}
+
+let reciters = [];
+function fillReciters(){
+  const n = $("surah").value, old = $("reciter").value;
+  $("reciter").replaceChildren();
+  for(const r of reciters) for(const m of r.moshaf){
+    if(!m.surah_list.split(",").includes(n)) continue;
+    const o = new Option(r.name + " - " + m.name, r.id + "-" + m.id);
+    o.dataset.server = m.server;
+    $("reciter").add(o);
+  }
+  if([...$("reciter").options].some(o => o.value === old)) $("reciter").value = old;
+  setAudio();
+}
+
+let adhkarData = null;
+async function showAdhkar(box, mine){
+  try{
+    if(!adhkarData) adhkarData = await getJSON("adhkar.json");
+  }catch(e){ add("ملف الأذكار adhkar.json غير موجود بجانب الموقع.", "card"); return; }
+  if(mine !== request) return;
+  if(!adhkarData.length){ add("لم تُضف الأذكار بعد. أضيفيها في ملف adhkar.json.", "card"); return; }
+  for(const cat of adhkarData){
+    const sec = add("", "mushaf");
+    add(cat.category, "title", sec);
+    for(const it of cat.items){
+      const card = add("", "card");
+      add(it.text, "aya", card);
+      if(it.source) add(it.source, "", card).style.fontSize = ".8rem";
+      const total = Number(it.count) || 1;
+      let left = total;
+      const b = document.createElement("button");
+      const draw = () => { b.textContent = left ? `المتبقي: ${left} من ${total}` : "تم ✓"; b.classList.toggle("on", !left); };
+      b.onclick = () => { if(left){ left--; draw(); } };
+      draw(); card.appendChild(b);
+    }
+  }
+}
+
+async function show(){
+  const n = $("surah").value, mine = ++request, box = $("content");
+  box.replaceChildren();
+  if(tab === "adhkar"){ await showAdhkar(box, mine); return; }
+  add("جارٍ التحميل...", "card");
+  try{
+    const edition = tab === "tafsir" ? "quran-uthmani,ar.muyassar" : "quran-uthmani";
+    const j = await getJSON(`https://api.alquran.cloud/v1/surah/${n}/editions/${edition}`);
+    if(mine !== request) return;
+    box.replaceChildren();
+    // المصدر يلصق البسملة بالآية الأولى، فنفصلها (عدا الفاتحة والتوبة)
+    const ayahs = j.data[0].ayahs.map(a => ({n: a.numberInSurah, text: a.text.trim()}));
+    let basmala = "";
+    if(n !== "1" && n !== "9"){
+      const w = ayahs[0].text.split(" ");
+      if(w[0].replace(/[^\u0621-\u064A]/g, "") === "بسم"){
+        basmala = w.slice(0,4).join(" "); ayahs[0].text = w.slice(4).join(" ");
+      }
+    }
+    const mark = k => "\u00A0﴿" + k.toLocaleString("ar-EG") + "﴾ ";
+    if(tab === "text"){
+      const page = add("", "mushaf");
+      add(j.data[0].name, "title", page);
+      add("❁ ۞ ❁", "ornament", page);
+      if(basmala) add(basmala, "basmala", page);
+      const body = add("", "text", page);
+      for(const a of ayahs){
+        body.append(a.text);
+        const m = document.createElement("span");
+        m.className = "num"; m.textContent = mark(a.n); body.append(m);
+      }
+      add("❁ ۞ ❁", "ornament", page);
+    } else {
+      if(basmala) add(basmala, "card basmala");
+      ayahs.forEach((a,i) => {
+        const card = add("", "card");
+        add(a.text + mark(a.n), "aya", card);
+        add(j.data[1].ayahs[i].text, "", card);
+      });
+    }
+  }catch(e){
+    if(mine !== request) return;
+    box.replaceChildren(); add("تعذّر التحميل. تأكدي من الإنترنت وحاولي مرة أخرى.", "card");
+  }
+}
+
+$("surah").onchange = () => { fillReciters(); show(); };
+$("reciter").onchange = setAudio;
+document.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => {
+  document.querySelectorAll("[data-tab]").forEach(x => x.classList.toggle("on", x === b));
+  tab = b.dataset.tab; show();
+});
+$("download").onclick = async () => {
+  const u = audioUrl(); if(!u) return;
+  const btn = $("download"); btn.disabled = true; btn.textContent = "جارٍ التنزيل...";
+  try{
+    const r = await fetch(u); if(!r.ok) throw new Error();
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(await r.blob());
+    a.download = "surah-" + $("surah").value + ".mp3"; a.click();
+  }catch(e){ window.location.href = u; }
+  btn.disabled = false; btn.textContent = "تنزيل السورة (MP3)";
+};
+
+(async () => {
+  try{
+    const s = await getJSON("https://api.alquran.cloud/v1/surah");
+    s.data.forEach(x => $("surah").add(new Option(x.number + ". " + x.name, x.number)));
+    show();
+  }catch(e){ add("تعذّر تحميل قائمة السور.", "card"); return; }
+  try{
+    reciters = (await getJSON("https://www.mp3quran.net/api/v3/reciters?language=ar")).reciters;
+    fillReciters();
+  }catch(e){ add("تعذّر تحميل قائمة القرّاء.", "card"); }
+})();
+</script>
+</body>
+</html>
